@@ -3,6 +3,10 @@ name: Daily Contribution
 permissions:
   contents: write
 
+concurrency:
+  group: daily-contribution-${{ github.ref }}
+  cancel-in-progress: false
+
 on:
   schedule:
     - cron: '0 14 * * *'   # 7:30 PM IST
@@ -15,8 +19,12 @@ jobs:
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v3
+        with:
+          fetch-depth: 0
 
       - name: Generate multiple commits
+        env:
+          BRANCH: ${{ github.ref_name }}
         run: |
           git config --global user.name "Dhanya Sree K G"
           git config --global user.email "dhanyakathir2005@gmail.com"
@@ -30,4 +38,17 @@ jobs:
             git commit -m "${messages[$i]} on $(date)" || echo "Nothing to commit"
           done
 
-          git push
+          for attempt in 1 2 3
+          do
+            if git push origin "HEAD:$BRANCH"; then
+              exit 0
+            fi
+
+            if [ "$attempt" -eq 3 ]; then
+              echo "Push failed after 3 attempts." >&2
+              exit 1
+            fi
+
+            git fetch origin "$BRANCH"
+            git rebase FETCH_HEAD
+          done
